@@ -1,0 +1,347 @@
+/* ============================================================
+ * algorithms/index.js — Sorting, searching, graph algorithms.
+ * Each returns an array of step descriptors. The simulator
+ * converts these into AnimationEngine steps that mutate the
+ * VisualizationEngine.
+ * ============================================================ */
+
+export function bubbleSort(arr) {
+  const a = arr.slice();
+  const steps = [];
+  const sorted = [];
+  for (let i = 0; i < a.length - 1; i++) {
+    for (let j = 0; j < a.length - 1 - i; j++) {
+      steps.push({ array: a.slice(), compare: [j, j + 1], sorted: sorted.slice(), note: `Compare ${a[j]} and ${a[j + 1]}` });
+      if (a[j] > a[j + 1]) {
+        [a[j], a[j + 1]] = [a[j + 1], a[j]];
+        steps.push({ array: a.slice(), swap: [j, j + 1], sorted: sorted.slice(), note: `Swap ${a[j + 1]} ↔ ${a[j]}` });
+      }
+    }
+    sorted.unshift(a.length - 1 - i);
+  }
+  sorted.unshift(0);
+  steps.push({ array: a.slice(), sorted, note: 'Sorted!' });
+  return steps;
+}
+
+export function selectionSort(arr) {
+  const a = arr.slice();
+  const steps = [];
+  const sorted = [];
+  for (let i = 0; i < a.length - 1; i++) {
+    let m = i;
+    for (let j = i + 1; j < a.length; j++) {
+      steps.push({ array: a.slice(), compare: [m, j], sorted: sorted.slice(), note: `Find min: compare ${a[m]} and ${a[j]}` });
+      if (a[j] < a[m]) m = j;
+    }
+    if (m !== i) {
+      [a[i], a[m]] = [a[m], a[i]];
+      steps.push({ array: a.slice(), swap: [i, m], sorted: sorted.slice(), note: `Swap min into position ${i}` });
+    }
+    sorted.push(i);
+  }
+  sorted.push(a.length - 1);
+  steps.push({ array: a.slice(), sorted, note: 'Sorted!' });
+  return steps;
+}
+
+export function insertionSort(arr) {
+  const a = arr.slice();
+  const steps = [];
+  for (let i = 1; i < a.length; i++) {
+    const key = a[i];
+    let j = i - 1;
+    steps.push({ array: a.slice(), compare: [j, i], sorted: [...Array(i).keys()], note: `Insert ${key}` });
+    while (j >= 0 && a[j] > key) {
+      steps.push({ array: a.slice(), compare: [j, j + 1], sorted: [...Array(i).keys()], note: `Shift ${a[j]} right` });
+      a[j + 1] = a[j];
+      steps.push({ array: a.slice(), swap: [j, j + 1], sorted: [...Array(i).keys()], note: 'Shift' });
+      j--;
+    }
+    a[j + 1] = key;
+  }
+  steps.push({ array: a.slice(), sorted: [...Array(a.length).keys()], note: 'Sorted!' });
+  return steps;
+}
+
+export function mergeSort(arr) {
+  const a = arr.slice();
+  const steps = [];
+  function merge(lo, mid, hi) {
+    const L = a.slice(lo, mid + 1);
+    const R = a.slice(mid + 1, hi + 1);
+    let i = 0, j = 0, k = lo;
+    while (i < L.length && j < R.length) {
+      steps.push({ array: a.slice(), compare: [lo + i, mid + 1 + j], note: `Merge: compare ${L[i]} and ${R[j]}` });
+      if (L[i] <= R[j]) a[k++] = L[i++];
+      else a[k++] = R[j++];
+      steps.push({ array: a.slice(), note: 'Place element' });
+    }
+    while (i < L.length) a[k++] = L[i++];
+    while (j < R.length) a[k++] = R[j++];
+    steps.push({ array: a.slice(), note: `Merged [${lo}..${hi}]` });
+  }
+  function sort(lo, hi) {
+    if (lo >= hi) return;
+    const mid = (lo + hi) >> 1;
+    sort(lo, mid);
+    sort(mid + 1, hi);
+    merge(lo, mid, hi);
+  }
+  sort(0, a.length - 1);
+  steps.push({ array: a.slice(), sorted: [...Array(a.length).keys()], note: 'Sorted!' });
+  return steps;
+}
+
+export function quickSort(arr) {
+  const a = arr.slice();
+  const steps = [];
+  function partition(lo, hi) {
+    const pivot = a[hi];
+    let i = lo;
+    for (let j = lo; j < hi; j++) {
+      steps.push({ array: a.slice(), compare: [j, hi], note: `Compare ${a[j]} vs pivot ${pivot}` });
+      if (a[j] < pivot) {
+        [a[i], a[j]] = [a[j], a[i]];
+        steps.push({ array: a.slice(), swap: [i, j], note: 'Swap' });
+        i++;
+      }
+    }
+    [a[i], a[hi]] = [a[hi], a[i]];
+    steps.push({ array: a.slice(), swap: [i, hi], note: 'Place pivot' });
+    return i;
+  }
+  function sort(lo, hi) {
+    if (lo >= hi) return;
+    const p = partition(lo, hi);
+    sort(lo, p - 1);
+    sort(p + 1, hi);
+  }
+  sort(0, a.length - 1);
+  steps.push({ array: a.slice(), sorted: [...Array(a.length).keys()], note: 'Sorted!' });
+  return steps;
+}
+
+export function heapSort(arr) {
+  const a = arr.slice();
+  const steps = [];
+  const n = a.length;
+  function heapify(size, i) {
+    let largest = i;
+    const l = i * 2 + 1, r = i * 2 + 2;
+    if (l < size) { steps.push({ array: a.slice(), compare: [l, largest], note: 'Heapify compare' }); if (a[l] > a[largest]) largest = l; }
+    if (r < size) { steps.push({ array: a.slice(), compare: [r, largest], note: 'Heapify compare' }); if (a[r] > a[largest]) largest = r; }
+    if (largest !== i) {
+      [a[i], a[largest]] = [a[largest], a[i]];
+      steps.push({ array: a.slice(), swap: [i, largest], note: 'Heapify swap' });
+      heapify(size, largest);
+    }
+  }
+  for (let i = (n >> 1) - 1; i >= 0; i--) heapify(n, i);
+  const sorted = [];
+  for (let i = n - 1; i > 0; i--) {
+    [a[0], a[i]] = [a[i], a[0]];
+    sorted.unshift(i);
+    steps.push({ array: a.slice(), swap: [0, i], sorted: sorted.slice(), note: 'Extract max to end' });
+    heapify(i, 0);
+  }
+  sorted.unshift(0);
+  steps.push({ array: a.slice(), sorted, note: 'Sorted!' });
+  return steps;
+}
+
+export function countingSort(arr, maxKey = 99) {
+  const a = arr.slice();
+  const steps = [];
+  const count = new Array(maxKey + 1).fill(0);
+  for (const v of a) { count[v]++; steps.push({ array: a.slice(), note: `Count occurrences of ${v}` }); }
+  let idx = 0;
+  for (let k = 0; k <= maxKey; k++) {
+    while (count[k]-- > 0) { a[idx] = k; steps.push({ array: a.slice(), swap: [idx, idx], note: `Place ${k}` }); idx++; }
+  }
+  steps.push({ array: a.slice(), sorted: [...Array(a.length).keys()], note: 'Sorted!' });
+  return steps;
+}
+
+export function radixSort(arr) {
+  const a = arr.slice();
+  const steps = [];
+  const max = Math.max(...a, 0);
+  for (let exp = 1; Math.floor(max / exp) > 0; exp *= 10) {
+    const out = new Array(a.length).fill(0);
+    const count = new Array(10).fill(0);
+    for (const v of a) count[Math.floor(v / exp) % 10]++;
+    for (let i = 1; i < 10; i++) count[i] += count[i - 1];
+    for (let i = a.length - 1; i >= 0; i--) { const d = Math.floor(a[i] / exp) % 10; out[--count[d]] = a[i]; }
+    for (let i = 0; i < a.length; i++) { a[i] = out[i]; steps.push({ array: a.slice(), note: `Sort by digit (exp=${exp})` }); }
+  }
+  steps.push({ array: a.slice(), sorted: [...Array(a.length).keys()], note: 'Sorted!' });
+  return steps;
+}
+
+export function linearSearch(arr, target) {
+  const a = arr.slice();
+  const steps = [];
+  for (let i = 0; i < a.length; i++) {
+    steps.push({ array: a.slice(), check: i, note: `Check index ${i}: ${a[i]}` });
+    if (a[i] === target) { steps.push({ array: a.slice(), found: i, note: `Found ${target} at index ${i}!` }); return steps; }
+  }
+  steps.push({ array: a.slice(), note: `${target} not found` });
+  return steps;
+}
+
+export function binarySearch(arr, target) {
+  const a = arr.slice().sort((x, y) => x - y);
+  const steps = [];
+  let lo = 0, hi = a.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    steps.push({ array: a.slice(), lo, hi, mid, check: mid, note: `Check mid [${mid}] = ${a[mid]}` });
+    if (a[mid] === target) { steps.push({ array: a.slice(), found: mid, note: `Found ${target}!` }); return steps; }
+    if (a[mid] < target) { lo = mid + 1; steps.push({ array: a.slice(), lo, hi, note: `${a[mid]} < ${target}, go right` }); }
+    else { hi = mid - 1; steps.push({ array: a.slice(), lo, hi, note: `${a[mid]} > ${target}, go left` }); }
+  }
+  steps.push({ array: a.slice(), note: `${target} not found` });
+  return steps;
+}
+
+export function bfs(adj, start) {
+  const steps = [];
+  const visited = [];
+  const seen = new Set([start]);
+  const q = [start];
+  while (q.length) {
+    const u = q.shift();
+    visited.push(u);
+    steps.push({ visited: visited.slice(), current: u, note: `Visit ${u}` });
+    for (const { to } of adj.get(u) ?? []) {
+      if (!seen.has(to)) { seen.add(to); q.push(to); steps.push({ visited: visited.slice(), edge: [u, to], note: `Discover ${to}` }); }
+    }
+  }
+  steps.push({ visited: visited.slice(), order: visited.slice(), note: 'BFS complete' });
+  return steps;
+}
+
+export function dfs(adj, start) {
+  const steps = [];
+  const visited = [];
+  const seen = new Set();
+  function go(u) {
+    seen.add(u);
+    visited.push(u);
+    steps.push({ visited: visited.slice(), current: u, note: `Visit ${u}` });
+    for (const { to } of adj.get(u) ?? []) {
+      if (!seen.has(to)) { steps.push({ visited: visited.slice(), edge: [u, to], note: `Explore ${u}→${to}` }); go(to); }
+    }
+  }
+  go(start);
+  steps.push({ visited: visited.slice(), order: visited.slice(), note: 'DFS complete' });
+  return steps;
+}
+
+export function detectCycle(adj, directed) {
+  const steps = [];
+  const state = new Map();
+  const verts = [...adj.keys()];
+  for (const v of verts) state.set(v, 0);
+  let hasCycle = false;
+  function go(u, parent) {
+    state.set(u, 1);
+    steps.push({ visited: verts.filter((v) => state.get(v) !== 0), current: u, note: `Enter ${u}` });
+    for (const { to } of adj.get(u) ?? []) {
+      if (!directed && to === parent) continue;
+      if (state.get(to) === 1) { hasCycle = true; steps.push({ visited: verts.filter((v) => state.get(v) !== 0), edge: [u, to], note: `Back-edge ${u}→${to}: cycle!` }); return true; }
+      if (state.get(to) === 0 && go(to, u)) return true;
+    }
+    state.set(u, 2);
+    return false;
+  }
+  for (const v of verts) if (state.get(v) === 0 && go(v)) break;
+  steps.push({ visited: verts.filter((v) => state.get(v) !== 0), note: hasCycle ? 'Cycle detected' : 'No cycle' });
+  return steps;
+}
+
+export function topologicalSort(adj) {
+  const steps = [];
+  const indeg = new Map();
+  for (const v of adj.keys()) indeg.set(v, 0);
+  for (const [, list] of adj) for (const { to } of list) indeg.set(to, (indeg.get(to) ?? 0) + 1);
+  const q = [...adj.keys()].filter((v) => indeg.get(v) === 0);
+  const order = [];
+  while (q.length) {
+    const u = q.shift();
+    order.push(u);
+    steps.push({ visited: order.slice(), current: u, note: `Take ${u} (in-degree 0)` });
+    for (const { to } of adj.get(u) ?? []) {
+      indeg.set(to, (indeg.get(to) ?? 0) - 1);
+      if (indeg.get(to) === 0) { q.push(to); steps.push({ visited: order.slice(), edge: [u, to], note: `${to} ready` }); }
+    }
+  }
+  steps.push({ visited: order.slice(), order, note: order.length === adj.size ? 'Topological order' : 'Cycle — no valid order' });
+  return steps;
+}
+
+export function dijkstra(adj, start) {
+  const steps = [];
+  const dist = new Map();
+  for (const v of adj.keys()) dist.set(v, Infinity);
+  dist.set(start, 0);
+  const visited = [];
+  const pq = [[0, start]];
+  while (pq.length) {
+    pq.sort((a, b) => a[0] - b[0]);
+    const [d, u] = pq.shift();
+    if (visited.includes(u)) continue;
+    visited.push(u);
+    steps.push({ visited: visited.slice(), current: u, distances: Object.fromEntries(dist), note: `Settle ${u} (dist=${d})` });
+    for (const { to, weight } of adj.get(u) ?? []) {
+      const nd = d + weight;
+      if (nd < (dist.get(to) ?? Infinity)) { dist.set(to, nd); pq.push([nd, to]); steps.push({ visited: visited.slice(), edge: [u, to], distances: Object.fromEntries(dist), note: `Relax ${to} → ${nd}` }); }
+    }
+  }
+  steps.push({ visited: visited.slice(), distances: Object.fromEntries(dist), note: 'Dijkstra complete' });
+  return steps;
+}
+
+export function prim(adj, start) {
+  const steps = [];
+  const inTree = new Set([start]);
+  const mstEdges = [];
+  while (inTree.size < adj.size) {
+    let best = null;
+    for (const u of inTree) for (const { to, weight } of adj.get(u) ?? []) if (!inTree.has(to) && (!best || weight < best.w)) best = { u, to, w: weight };
+    if (!best) break;
+    inTree.add(best.to);
+    mstEdges.push([best.u, best.to]);
+    steps.push({ visited: [...inTree], edge: [best.u, best.to], mstEdges: mstEdges.slice(), note: `Add edge ${best.u}—${best.to} (w=${best.w})` });
+  }
+  steps.push({ visited: [...inTree], mstEdges: mstEdges.slice(), note: 'MST complete' });
+  return steps;
+}
+
+export function kruskal(adj, directed) {
+  const steps = [];
+  const edges = [];
+  const seen = new Set();
+  for (const [u, list] of adj) for (const { to, weight } of list) {
+    const key = directed ? `${u}->${to}` : [u, to].sort().join('-');
+    if (!seen.has(key)) { seen.add(key); edges.push({ u, v: to, w: weight }); }
+  }
+  edges.sort((a, b) => a.w - b.w);
+  const parent = new Map();
+  for (const v of adj.keys()) parent.set(v, v);
+  const find = (x) => (parent.get(x) === x ? x : parent.set(x, find(parent.get(x))));
+  const mstEdges = [];
+  for (const e of edges) {
+    const ru = find(e.u), rv = find(e.v);
+    if (ru !== rv) {
+      parent.set(ru, rv);
+      mstEdges.push([e.u, e.v]);
+      steps.push({ visited: [...new Set([...mstEdges.flat()])], edge: [e.u, e.v], mstEdges: mstEdges.slice(), note: `Add ${e.u}—${e.v} (w=${e.w})` });
+    } else {
+      steps.push({ visited: [...new Set([...mstEdges.flat()])], edge: [e.u, e.v], note: `Skip ${e.u}—${e.v} (cycle)` });
+    }
+  }
+  steps.push({ visited: [...new Set([...mstEdges.flat()])], mstEdges: mstEdges.slice(), note: 'MST complete' });
+  return steps;
+}

@@ -1,0 +1,522 @@
+/* ============================================================
+ * ui/main.js — Main UI assembly, dashboard, cards,
+ * modal (theory/complexity/simulator/code), complexity table,
+ * flowchart, quiz, history, PNG/PDF export, theme toggle.
+ * ============================================================ */
+
+import { CATALOG, byId } from '../catalog.js';
+import { Storage } from '../storage.js';
+import { icon } from './icons.js';
+import { buildSimulator } from './simulators.js';
+
+const QUIZ = [
+  { q: 'Which data structure uses LIFO order?', opts: ['Queue', 'Stack', 'Linked List', 'Tree'], a: 1 },
+  { q: 'What is the time complexity of binary search on a sorted array?', opts: ['O(n)', 'O(n log n)', 'O(log n)', 'O(1)'], a: 2 },
+  { q: 'Which sorting algorithm is stable and divide-and-conquer?', opts: ['Quick Sort', 'Selection Sort', 'Merge Sort', 'Heap Sort'], a: 2 },
+  { q: 'In an AVL tree, an LR imbalance is fixed by?', opts: ['Right rotate only', 'Left rotate only', 'Left then right rotate', 'Right then left rotate'], a: 2 },
+  { q: 'BFS uses which data structure internally?', opts: ['Stack', 'Queue', 'Priority Queue', 'Heap'], a: 1 },
+  { q: 'Dijkstra\u2019s algorithm does NOT work with?', opts: ['Negative weights', 'Positive weights', 'Zero weights', 'Directed graphs'], a: 0 },
+  { q: 'A binary heap is typically stored as?', opts: ['Linked list', 'Array', 'Tree of pointers', 'Hash table'], a: 1 },
+  { q: 'Kruskal\u2019s algorithm uses which data structure to detect cycles?', opts: ['Stack', 'Queue', 'Union-Find (DSU)', 'Heap'], a: 2 },
+  { q: 'Topological sort is only possible on?', opts: ['Any graph', 'A DAG', 'A tree', 'A cycle'], a: 1 },
+  { q: 'Counting sort\u2019s time complexity is?', opts: ['O(n log n)', 'O(n²)', 'O(n+k)', 'O(n·k)'], a: 2 },
+];
+
+let currentSimReset = null;
+let currentSvg = null;
+
+export function renderApp(mount) {
+  mount.innerHTML = `
+    <div class="orb orb-1"></div><div class="orb orb-2"></div><div class="orb orb-3"></div>
+    <nav class="navbar" id="nav">
+      <div class="nav-brand" data-nav="home">
+        <div class="nav-brand-icon">${icon('cpu', 22)}</div>
+        <span>DSA<span class="gradient-text">Hub</span></span>
+      </div>
+      <ul class="nav-links" id="navLinks">
+        <li><a data-nav="dashboard">Dashboard</a></li>
+        <li><a data-nav="structures">Structures</a></li>
+        <li><a data-nav="algorithms">Algorithms</a></li>
+        <li><a data-nav="complexity">Complexity</a></li>
+        <li><a data-nav="flowchart">Flowchart</a></li>
+        <li><a data-nav="quiz">Quiz</a></li>
+        <li><a data-nav="history">History</a></li>
+      </ul>
+      <div class="nav-actions">
+        <button class="theme-toggle" id="themeToggle" title="Toggle theme">${icon('moon', 20)}</button>
+        <button class="nav-toggle" id="navToggle">${icon('menu', 20)}</button>
+      </div>
+    </nav>
+
+    <header class="hero" id="home">
+      <div class="hero-content">
+        <div class="hero-badge">${icon('sparkles', 14)} Interactive · Visual · Beginner-Friendly</div>
+        <h1>Master <span class="gradient-text">Data Structures &amp; Algorithms</span> Visually</h1>
+        <p>Explore every core data structure and algorithm with live simulators, step-by-step animations, theory, complexity analysis, and quizzes — all in your browser.</p>
+        <div class="hero-actions">
+          <button class="btn btn-primary" data-nav="structures">${icon('book', 18)} Start Learning</button>
+          <button class="btn btn-ghost" data-nav="algorithms">${icon('zap', 18)} Try Algorithms</button>
+        </div>
+        <div class="hero-stats">
+          <div class="hero-stat"><div class="hero-stat-num gradient-text">${CATALOG.filter((t) => t.category !== 'Algorithms').length}</div><div class="hero-stat-label">Data Structures</div></div>
+          <div class="hero-stat"><div class="hero-stat-num gradient-text">${CATALOG.filter((t) => t.category === 'Algorithms').length}</div><div class="hero-stat-label">Algorithms</div></div>
+          <div class="hero-stat"><div class="hero-stat-num gradient-text">18</div><div class="hero-stat-label">Simulators</div></div>
+          <div class="hero-stat"><div class="hero-stat-num gradient-text">100%</div><div class="hero-stat-label">Frontend-Only</div></div>
+        </div>
+      </div>
+    </header>
+
+    <section class="section" id="dashboard">
+      <div class="section-header">
+        <span class="section-tag">Overview</span>
+        <h2>Dashboard</h2>
+        <p>Jump straight into any category. Every card opens a fully interactive simulator.</p>
+      </div>
+      <div class="cards-grid" id="dashGrid"></div>
+    </section>
+
+    <section class="section" id="structures">
+      <div class="section-header">
+        <span class="section-tag">Explore</span>
+        <h2>Data Structures</h2>
+        <p>Click any card to open its full learning panel — theory, complexity, live simulator, and code.</p>
+      </div>
+      <div class="toolbar">
+        <div class="search-box">${icon('search', 18)}<input type="text" id="dsSearch" placeholder="Search data structures..." /></div>
+        <div class="filter-pills" id="dsFilters">
+          <button class="filter-pill active" data-filter="All">All</button>
+          <button class="filter-pill" data-filter="Linear">Linear</button>
+          <button class="filter-pill" data-filter="Non-Linear">Non-Linear</button>
+        </div>
+      </div>
+      <div class="cards-grid" id="dsGrid"></div>
+    </section>
+
+    <section class="section" id="algorithms">
+      <div class="section-header">
+        <span class="section-tag">Visualize</span>
+        <h2>Algorithm Visualizers</h2>
+        <p>Watch sorting, searching, and graph algorithms execute step by step.</p>
+      </div>
+      <div class="toolbar">
+        <div class="search-box">${icon('search', 18)}<input type="text" id="algoSearch" placeholder="Search algorithms..." /></div>
+        <div class="filter-pills" id="algoFilters">
+          <button class="filter-pill active" data-filter="All">All</button>
+          <button class="filter-pill" data-filter="Sorting">Sorting</button>
+          <button class="filter-pill" data-filter="Searching">Searching</button>
+          <button class="filter-pill" data-filter="Graph Algorithms">Graph</button>
+        </div>
+      </div>
+      <div class="cards-grid" id="algoGrid"></div>
+    </section>
+
+    <section class="section" id="complexity">
+      <div class="section-header">
+        <span class="section-tag">Compare</span>
+        <h2>Complexity Comparison</h2>
+        <p>Time and space complexity across all structures and algorithms at a glance.</p>
+      </div>
+      <div class="glass" style="padding:1.5rem;overflow-x">
+        <table class="complexity-table" id="cxTable"></table>
+      </div>
+    </section>
+
+    <section class="section" id="flowchart">
+      <div class="section-header">
+        <span class="section-tag">Roadmap</span>
+        <h2>DSA Learning Flowchart</h2>
+        <p>A recommended path from primitives to advanced graph algorithms.</p>
+      </div>
+      <div class="glass flowchart-wrap" id="flowchartWrap"></div>
+    </section>
+
+    <section class="section" id="quiz">
+      <div class="section-header">
+        <span class="section-tag">Practice</span>
+        <h2>Practice Quiz</h2>
+        <p>Test your understanding with 10 interactive questions.</p>
+      </div>
+      <div class="glass quiz-card" id="quizCard"></div>
+    </section>
+
+    <section class="section" id="history">
+      <div class="section-header">
+        <span class="section-tag">Saved</span>
+        <h2>Session History</h2>
+        <p>Your simulator sessions are saved locally. Restore, delete, or clear them.</p>
+      </div>
+      <div class="flex gap-1 wrap" style="margin-bottom:1rem">
+        <button class="btn btn-danger btn-sm" id="clearHistory">${icon('trash', 16)} Clear All</button>
+      </div>
+      <div id="historyList"></div>
+    </section>
+
+    <footer class="footer">
+      <p>DSA Visual Learning Hub — Built with vanilla HTML, CSS &amp; JavaScript. No backend, no frameworks.</p>
+    </footer>
+
+    <div class="modal-overlay" id="modalOverlay">
+      <div class="modal glass-strong" id="modal">
+        <div class="modal-header">
+          <h3 id="modalTitle"></h3>
+          <div class="flex gap-1">
+            <button class="icon-btn" id="exportPng" title="Export PNG">${icon('image', 16)}</button>
+            <button class="icon-btn" id="exportPdf" title="Export PDF">${icon('file', 16)}</button>
+            <button class="modal-close" id="modalClose">${icon('x', 18)}</button>
+          </div>
+        </div>
+        <div class="modal-body" id="modalBody"></div>
+      </div>
+    </div>
+
+    <div class="toast-container" id="toasts"></div>
+  `;
+
+  initTheme();
+  initNav();
+  renderDashboard();
+  renderCards();
+  renderComplexity();
+  renderFlowchart();
+  renderQuiz();
+  renderHistory();
+  initModal();
+}
+
+/* ---------------- Theme ---------------- */
+function initTheme() {
+  const saved = Storage.getTheme();
+  const prefersDark = window.matchMedia('(prefers-color-scheme)').matches;
+  const theme = saved ?? (prefersDark ? 'dark' : 'light');
+  document.documentElement.setAttribute('data-theme', theme);
+  updateThemeIcon(theme);
+  document.getElementById('themeToggle').addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', cur);
+    Storage.setTheme(cur);
+    updateThemeIcon(cur);
+  });
+}
+function updateThemeIcon(theme) {
+  document.getElementById('themeToggle').innerHTML = icon(theme === 'dark' ? 'sun' : 'moon', 20);
+}
+
+/* ---------------- Nav ---------------- */
+function initNav() {
+  const nav = document.getElementById('nav');
+  window.addEventListener('scroll', () => nav.classList.toggle('scrolled', window.scrollY > 20));
+  document.querySelectorAll('[data-nav]').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      e.preventDefault();
+      const id = el.dataset.nav;
+      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+      document.getElementById('navLinks')?.classList.remove('open');
+    });
+  });
+  document.getElementById('navToggle').addEventListener('click', () => document.getElementById('navLinks').classList.toggle('open'));
+}
+
+/* ---------------- Dashboard ---------------- */
+function renderDashboard() {
+  const grid = document.getElementById('dashGrid');
+  const cats = [
+    { key: 'Linear', label: 'Linear Structures', icon: 'list', desc: 'Arrays, Stacks, Queues, Linked Lists' },
+    { key: 'Non-Linear', label: 'Non-Linear Structures', icon: 'git-fork', desc: 'Trees & Graphs' },
+    { key: 'Algorithms', label: 'Algorithms', icon: 'zap', desc: 'Sorting, Searching, Graph algos' },
+  ];
+  grid.innerHTML = cats.map((c) => `<div class="ds-card glass" data-cat="${c.key}">
+    <div class="ds-card-icon">${icon(c.icon, 24)}</div>
+    <h3>${c.label}</h3>
+    <p>${c.desc}</p>
+    <div class="ds-card-meta"><span class="chip">${CATALOG.filter((t) => t.category === c.key).length} topics</span></div>
+  </div>`).join('');
+  grid.querySelectorAll('[data-cat]').forEach((c) => c.addEventListener('click', () => {
+    const cat = c.dataset.cat;
+    document.getElementById(cat === 'Algorithms' ? 'algorithms' : 'structures')?.scrollIntoView({ behavior: 'smooth' });
+  }));
+}
+
+/* ---------------- Cards ---------------- */
+let dsFilter = 'All', algoFilter = 'All';
+function renderCards() {
+  const dsGrid = document.getElementById('dsGrid');
+  const algoGrid = document.getElementById('algoGrid');
+  const dsSearch = document.getElementById('dsSearch') ;
+  const algoSearch = document.getElementById('algoSearch') ;
+
+  function paint() {
+    const dsQ = dsSearch.value.toLowerCase();
+    const algoQ = algoSearch.value.toLowerCase();
+    dsGrid.innerHTML = CATALOG.filter((t) => t.category !== 'Algorithms').filter((t) => dsFilter === 'All' || t.category === dsFilter).filter((t) => !dsQ || t.name.toLowerCase().includes(dsQ) || t.tags.some((tag) => tag.includes(dsQ)) || t.tagline.toLowerCase().includes(dsQ)).map(cardHTML).join('');
+    algoGrid.innerHTML = CATALOG.filter((t) => t.category === 'Algorithms').filter((t) => algoFilter === 'All' || t.subcategory === algoFilter).filter((t) => !algoQ || t.name.toLowerCase().includes(algoQ) || t.tags.some((tag) => tag.includes(algoQ))).map(cardHTML).join('');
+    document.querySelectorAll('.ds-card[data-id]').forEach((c) => c.addEventListener('click', () => openModal(c.dataset.id)));
+  }
+  document.getElementById('dsFilters').addEventListener('click', (e) => {
+    const btn = e.target ;
+    if (!btn.classList.contains('filter-pill')) return;
+    document.querySelectorAll('#dsFilters .filter-pill').forEach((p) => p.classList.remove('active'));
+    btn.classList.add('active'); dsFilter = btn.dataset.filter; paint();
+  });
+  document.getElementById('algoFilters').addEventListener('click', (e) => {
+    const btn = e.target ;
+    if (!btn.classList.contains('filter-pill')) return;
+    document.querySelectorAll('#algoFilters .filter-pill').forEach((p) => p.classList.remove('active'));
+    btn.classList.add('active'); algoFilter = btn.dataset.filter; paint();
+  });
+  dsSearch.addEventListener('input', paint);
+  algoSearch.addEventListener('input', paint);
+  paint();
+}
+function cardHTML(t) {
+  return `<div class="ds-card glass" data-id="${t.id}">
+    <div class="ds-card-icon">${icon(t.icon, 24)}</div>
+    <h3>${t.name}</h3>
+    <p>${t.tagline}</p>
+    <div class="ds-card-meta"><span class="chip">${t.subcategory}</span>${t.tags.slice(0, 2).map((tag) => `<span class="chip">${tag}</span>`).join('')}</div>
+  </div>`;
+}
+
+/* ---------------- Complexity table ---------------- */
+function renderComplexity() {
+  const rows = [`<thead><tr><th>Structure / Algorithm</th><th>Operation</th><th>Time</th><th>Space</th></tr></thead><tbody>`];
+  for (const t of CATALOG) for (const c of t.complexity) rows.push(`<tr><td><strong>${t.name}</strong></td><td>${c.operation}</td><td>${cxBadge(c.time)}</td><td>${cxBadge(c.space)}</td></tr>`);
+  rows.push('</tbody>');
+  document.getElementById('cxTable').innerHTML = rows.join('');
+}
+function cxBadge(s) {
+  const lower = s.toLowerCase();
+  let cls = 'cx-good';
+  if (lower.includes('o(1)') || lower.includes('o(log') || lower.includes('yes')) cls = 'cx-best';
+  else if (lower.includes('o(n²)') || lower.includes('o(n^2)') || lower.includes('o(ve)')) cls = 'cx-bad';
+  return `<span class="complexity-badge ${cls}">${s}</span>`;
+}
+
+/* ---------------- Flowchart ---------------- */
+function renderFlowchart() {
+  const wrap = document.getElementById('flowchartWrap');
+  const arrow = `<div class="flow-arrow">${icon('chevron-right', 22)}</div>`;
+  wrap.innerHTML = `<div class="flowchart">
+    <div class="flow-node start">Primitives</div>${arrow}
+    <div class="flow-node">Arrays</div>${arrow}
+    <div class="flow-node decision">Linear?</div>${arrow}
+    <div class="flow-branch"><div class="flow-node">Stack / Queue</div><div class="flow-node">Linked Lists</div></div>${arrow}
+    <div class="flow-node decision">Non-Linear?</div>${arrow}
+    <div class="flow-branch"><div class="flow-node">Trees (BST/AVL/Heap)</div><div class="flow-node">Graphs</div></div>${arrow}
+    <div class="flow-node">Algorithms</div>${arrow}
+    <div class="flow-node end">Master DSA</div>
+  </div>`;
+}
+
+/* ---------------- Quiz ---------------- */
+function renderQuiz() {
+  const card = document.getElementById('quizCard');
+  let idx = 0, score = 0;
+  const answered = new Set();
+  function paint() {
+    if (idx >= QUIZ.length) {
+      card.innerHTML = `<div class="text-center">
+        <div style="font-size:3rem">${icon('trophy', 48)}</div>
+        <h3 class="mt-2">Quiz Complete</h3>
+        <p class="mt-2">You scored <strong>${score} / ${QUIZ.length}</strong></p>
+        <button class="btn btn-primary mt-3" id="quizRestart">Restart Quiz</button>
+      </div>`;
+      document.getElementById('quizRestart').addEventListener('click', () => { idx = 0; score = 0; answered.clear(); paint(); });
+      return;
+    }
+    const item = QUIZ[idx];
+    const dots = QUIZ.map((_, i) => `<div class="quiz-progress-dot ${answered.has(i) ? 'done' : ''} ${i === idx ? 'current' : ''}"></div>`).join('');
+    card.innerHTML = `<div class="quiz-progress">${dots}</div>
+      <div class="quiz-question">${idx + 1}. ${item.q}</div>
+      <div class="quiz-options" id="quizOpts">${item.opts.map((o, i) => `<button class="quiz-option" data-i="${i}">${o}</button>`).join('')}</div>
+      <div class="flex gap-1 mt-3"><button class="btn btn-ghost btn-sm" id="quizPrev">Previous</button><button class="btn btn-ghost btn-sm" id="quizNext">Next</button></div>`;
+    document.querySelectorAll('.quiz-option').forEach((b) => b.addEventListener('click', () => {
+      const choice = parseInt(b.dataset.i);
+      const opts = document.querySelectorAll('.quiz-option');
+      opts.forEach((o) => o.disabled = true);
+      if (choice === item.a) { b.classList.add('correct'); score++; toast('Correct', 'success'); }
+      else { b.classList.add('wrong'); opts[item.a].classList.add('correct'); toast('Not quite — see the correct answer', 'error'); }
+      answered.add(idx);
+    }));
+    document.getElementById('quizPrev').addEventListener('click', () => { if (idx > 0) { idx--; paint(); } });
+    document.getElementById('quizNext').addEventListener('click', () => { if (idx < QUIZ.length - 1) { idx++; paint(); } });
+  }
+  paint();
+}
+
+/* ---------------- History ---------------- */
+function renderHistory() {
+  const list = document.getElementById('historyList');
+  const entries = Storage.list();
+  if (!entries.length) { list.innerHTML = `<div class="empty-state">${icon('history', 48)}<p>No saved sessions yet. Use a simulator to build history.</p></div>`; return; }
+  list.innerHTML = `<div class="history-list">${entries.map((e) => `<div class="history-item">
+    <div class="history-info"><div class="history-title">${e.title}</div><div class="history-meta">${e.category} · ${new Date(e.timestamp).toLocaleString()}</div></div>
+    <div class="history-actions">
+      <button class="icon-btn" data-restore="${e.id}" title="Restore">${icon('reset', 16)}</button>
+      <button class="icon-btn danger" data-del="${e.id}" title="Delete">${icon('trash', 16)}</button>
+    </div>
+  </div>`).join('')}</div>`;
+  list.querySelectorAll('[data-restore]').forEach((b) => b.addEventListener('click', () => {
+    const e = Storage.get(b.dataset.restore);
+    toast(`Restoring "${e.title}"`, 'info'); openModal(e.topicId);
+  }));
+  list.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => { Storage.remove(b.dataset.del); renderHistory(); toast('Entry deleted', 'info'); }));
+  document.getElementById('clearHistory').onclick = () => { Storage.clear(); renderHistory(); toast('History cleared', 'info'); };
+}
+
+/* ---------------- Modal ---------------- */
+function initModal() {
+  const overlay = document.getElementById('modalOverlay');
+  document.getElementById('modalClose').addEventListener('click', closeModal);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) closeModal(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+  document.getElementById('exportPng').addEventListener('click', exportPNG);
+  document.getElementById('exportPdf').addEventListener('click', exportPDF);
+}
+function closeModal() {
+  document.getElementById('modalOverlay').classList.remove('open');
+  currentSimReset?.();
+  currentSimReset = null;
+  currentSvg = null;
+}
+
+function openModal(topicId) {
+  const topic = byId(topicId);
+  if (!topic) return;
+  const overlay = document.getElementById('modalOverlay');
+  const body = document.getElementById('modalBody');
+  document.getElementById('modalTitle').innerHTML = `${icon(topic.icon, 22)} ${topic.name}`;
+  body.innerHTML = `
+    <div class="tabs">
+      <button class="tab active" data-tab="theory">Theory</button>
+      <button class="tab" data-tab="complexity">Complexity</button>
+      <button class="tab" data-tab="simulator">Simulator</button>
+      <button class="tab" data-tab="code">Code</button>
+    </div>
+    <div class="tab-panel active" data-panel="theory">${theoryHTML(topic)}</div>
+    <div class="tab-panel" data-panel="complexity">${complexityHTML(topic)}</div>
+    <div class="tab-panel" data-panel="simulator"><div id="simMount"></div></div>
+    <div class="tab-panel" data-panel="code">${codeHTML(topic)}</div>
+  `;
+  // simulator — lazily built when the Simulator tab is first opened
+  const simMount = body.querySelector('#simMount');
+  let sim = null;
+  let simBuilt = false;
+
+  const output = document.createElement('div');
+  output.className = 'sim-output';
+  const explanation = document.createElement('div');
+  explanation.className = 'explanation-panel';
+  const log = (msg, kind = 'info') => {
+    const line = document.createElement('div');
+    line.className = `log-line log-${kind}`;
+    line.textContent = msg;
+    output.appendChild(line);
+    output.scrollTop = output.scrollHeight;
+  };
+  const saveHistory = (state) => Storage.add({ title: topic.name, category: topic.subcategory, topicId: topic.id, state });
+  const setExplanation = (html) => { explanation.innerHTML = `<h4>Explanation</h4>${html}`; };
+
+  function buildSim() {
+    if (simBuilt) return;
+    simBuilt = true;
+    sim = buildSimulator({ topic, log, saveHistory, setExplanation });
+    simMount.appendChild(sim.root);
+    simMount.appendChild(explanation);
+    simMount.appendChild(output);
+    currentSimReset = sim.reset;
+    currentSvg = simMount.querySelector('svg.sim-svg');
+  }
+
+  // Tab switching — also builds the simulator lazily and triggers resize
+  body.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
+    body.querySelectorAll('.tab').forEach((x) => x.classList.remove('active'));
+    body.querySelectorAll('.tab-panel').forEach((x) => x.classList.remove('active'));
+    t.classList.add('active');
+    body.querySelector(`[data-panel="${t.dataset.tab}"]`).classList.add('active');
+    if (t.dataset.tab === 'simulator') {
+      if (!simBuilt) buildSim();
+      // Resize after the panel becomes visible
+      requestAnimationFrame(() => { if (sim && sim.resize) sim.resize(); });
+    }
+  }));
+
+  overlay.classList.add('open');
+}
+
+function theoryHTML(t) {
+  return `<p style="margin-bottom:1rem">${t.theory.definition}</p>
+    <div class="theory-grid">
+      <div class="theory-block"><h4>Properties</h4><ul>${t.theory.properties.map((p) => `<li>${p}</li>`).join('')}</ul></div>
+      <div class="theory-block"><h4>Advantages</h4><ul>${t.theory.advantages.map((p) => `<li>${p}</li>`).join('')}</ul></div>
+      <div class="theory-block"><h4>Disadvantages</h4><ul>${t.theory.disadvantages.map((p) => `<li>${p}</li>`).join('')}</ul></div>
+      <div class="theory-block"><h4>Applications</h4><ul>${t.theory.applications.map((p) => `<li>${p}</li>`).join('')}</ul></div>
+    </div>`;
+}
+function complexityHTML(t) {
+  return `<table class="complexity-table"><thead><tr><th>Operation</th><th>Time</th><th>Space</th>${t.complexity[0]?.note ? '<th>Note</th>' : ''}</tr></thead><tbody>
+    ${t.complexity.map((c) => `<tr><td>${c.operation}</td><td>${cxBadge(c.time)}</td><td>${cxBadge(c.space)}</td>${c.note ? `<td>${c.note}</td>` : ''}</tr>`).join('')}
+  </tbody></table>`;
+}
+function codeHTML(t) {
+  return t.code.map((s) => `<div class="code-panel">
+    <div class="code-panel-header"><span>${icon('code', 14)} ${s.language}</span></div>
+    <pre class="code-block">${highlight(s.code)}</pre>
+  </div>`).join('');
+}
+function highlight(code) {
+  const esc = code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return esc.replace(/(\/\/.*$)/gm, '<span class="cmt">$1</span>').replace(/\b(function|class|const|let|var|return|if|else|for|while|new|this|true|false|null|undefined|typeof|in|of)\b/g, '<span class="kw">$1</span>').replace(/(\w+)(?=\()/g, '<span class="fn">$1</span>').replace(/(\b\d+\b)/g, '<span class="num">$1</span>');
+}
+
+/* ---------------- Export ---------------- */
+function exportPNG() {
+  if (!currentSvg) return toast('No visualization to export', 'warn');
+  const serializer = new XMLSerializer();
+  const svgStr = serializer.serializeToString(currentSvg);
+  const w = currentSvg.viewBox.baseVal.width || 400;
+  const h = currentSvg.viewBox.baseVal.height || 300;
+  const blob = new Blob([`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">${svgStr.replace(/<svg[^>]*>/, '').replace(/<\/svg>/, '')}</svg>`], { type: 'image/svg+xml' });
+  const url = URL.createObjectURL(blob);
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = w * 2; canvas.height = h * 2;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const link = document.createElement('a');
+    link.download = `dsa-${Date.now()}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+    URL.revokeObjectURL(url);
+    toast('PNG exported', 'success');
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); toast('Export failed', 'error'); };
+  img.src = url;
+}
+function exportPDF() {
+  if (!currentSvg) return toast('No visualization to export', 'warn');
+  const title = (document.getElementById('modalTitle') ).innerText;
+  const serializer = new XMLSerializer();
+  const svgStr = serializer.serializeToString(currentSvg);
+  const win = window.open('', '_blank');
+  if (!win) return toast('Popup blocked', 'error');
+  win.document.write(`<html><head><title>${title}</title></head><body style="font-family-serif;padding:24px">
+    <h1>${title}</h1><p>Exported from DSA Visual Learning Hub</p>
+    <div style="border:1px solid #ccc;border-radius:8px;padding:8px">${svgStr}</div>
+    <script>window.onload=()=>window.print()</script>
+  </body></html>`);
+  win.document.close();
+  toast('PDF export opened — use print dialog', 'success');
+}
+
+/* ---------------- Toast ---------------- */
+function toast(msg, kind = 'info') {
+  const c = document.getElementById('toasts');
+  const t = document.createElement('div');
+  t.className = `toast ${kind}`;
+  const ic = kind === 'success' ? 'check' : kind === 'error' ? 'x' : 'sparkles';
+  t.innerHTML = `${icon(ic, 18)} <span>${msg}</span>`;
+  c.appendChild(t);
+  setTimeout(() => { t.style.opacity = '0'; t.style.transform = 'translateX(40px)'; setTimeout(() => t.remove(), 300); }, 2800);
+}
